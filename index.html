@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/axios/0.19.0/axios.min.js"></script>
+</head>
+<body>
+  <div class="container-fluid">
+    <h1 class="row">Login Page</h1>
+
+    <main>
+      <div class="row">
+        <label for="username">Username</label>
+        <input type="text" name="username" id="username">
+      </div>
+
+      <div class="row">
+        <label for="password">Password</label>
+        <input type="password" name="password" id="password">
+      </div>
+
+      <div>
+        <button onclick="login()">Login</button>
+        <button onclick="getDashboard()">Dashboard</button>
+        <button onclick="getSettings()">Settings</button>
+      </div>
+    </main>
+  </div>
+
+<script>
+  // ===== Login =====
+  function login() {
+    const data = {
+      username: document.getElementById('username').value,
+      password: document.getElementById('password').value
+    };
+
+    axios.post('/api/login', data)
+      .then(res => {
+        if (res && res.data && res.data.success) {
+          const token = res.data.token;
+          localStorage.setItem('jwt', token);
+
+          // Clear fields
+          document.getElementById('username').value = '';
+          document.getElementById('password').value = '';
+
+          // Navigate to dashboard automatically
+          history.pushState({}, '', '/dashboard');
+          getDashboard();
+        }
+      })
+      .catch(err => {
+        alert("Login failed: " + (err.response?.data?.err || "Unknown error"));
+      });
+  }
+
+  // ===== Require Auth helper =====
+  function requireAuth(next) {
+    const token = localStorage.getItem('jwt');
+    if (!token) {
+      alert("You must login first!");
+      window.location.href = '/';
+      return;
+    }
+    next(token);
+  }
+
+  // ===== Dashboard =====
+  function getDashboard() {
+    requireAuth((token) => {
+      axios.get('/api/dashboard', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      .then(res => {
+        if (res && res.data && res.data.success) {
+          document.querySelector('h1.row').innerHTML = 'Dashboard';
+          document.querySelector('main').innerHTML = `
+            <p>${res.data.myContent}</p>
+            <button onclick="getSettings()">Go to Settings</button>
+          `;
+          history.pushState({}, '', '/dashboard');
+        }
+      })
+      .catch(handleAuthError);
+    });
+  }
+
+  // ===== Settings =====
+  function getSettings() {
+    requireAuth((token) => {
+      axios.get('/api/settings', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      .then(res => {
+        if (res && res.data && res.data.success) {
+          document.querySelector('h1.row').innerHTML = 'Settings';
+          document.querySelector('main').innerHTML = `
+            <p>${res.data.myContent}</p>
+            <button onclick="getDashboard()">Back to Dashboard</button>
+          `;
+          history.pushState({}, '', '/settings');
+        }
+      })
+      .catch(handleAuthError);
+    });
+  }
+
+  // ===== Handle Expired JWT =====
+  function handleAuthError(err) {
+    if (err.response && err.response.status === 401) {
+      alert("Session expired. Redirecting to login...");
+      localStorage.removeItem('jwt');
+      window.location.href = '/'; // Reload root
+    } else {
+      console.error(err);
+    }
+  }
+
+  // ===== Browser back/forward support =====
+  window.onpopstate = function () {
+    if (location.pathname === '/dashboard') {
+      getDashboard();
+    } else if (location.pathname === '/settings') {
+      getSettings();
+    } else {
+      window.location.href = '/';
+    }
+  };
+</script>
+</body>
+</html>
